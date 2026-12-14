@@ -1,0 +1,36 @@
+name: CI
+
+# Runs the test suite and a dependency audit on every pull request and on main.
+# test/legacy-kernel-*.test.js guard legacy/kernel/, the tree the Athar admin
+# panel copies verbatim, so a regression there fails here before it is copied.
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      # npm ci also runs `prepare`, which builds dist/ with esbuild.
+      - run: npm ci --no-fund
+
+      - run: npm test
+
+      - run: npm audit --audit-level=high

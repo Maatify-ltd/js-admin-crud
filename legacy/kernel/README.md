@@ -78,10 +78,10 @@ drives these scripts in a real DOM and asserts on the parsed result. Reverting
 any of the rules above fails it: with this tree frozen at `963845e5`, 28 of its
 30 assertions fail.
 
-Run it with `npm test`. **The repository has no CI workflow yet**, so nothing
-runs it automatically — until one exists, `npm test` before publishing or
-copying this tree is the only thing standing between an edit here and a stored
-XSS in an administrator's browser.
+Run it with `npm test`. `.github/workflows/ci.yml` runs the whole suite, and
+`npm audit --audit-level=high`, on every pull request and on every push to
+`main`, so a change here that breaks the contract fails CI before it can be
+copied. Copy this tree only from a commit whose CI run is green.
 
 ## Updating the Athar copy
 

@@ -64,6 +64,8 @@ export function neutralizeFormula(value) {
 
 ### 1.3 اعتماد تطوير (`vitest`) فيه ثغرة RCE حرجة عبر `tinypool` — 🟡 (Dev-only)
 
+> **الحالة:** أُصلحت بالترقية إلى `vitest@^4.1.12`، فلم يعد `tinypool` في شجرة الاعتماديات، و`npm audit` يُرجع صفر ثغرات. التتبع: [#3](https://github.com/Maatify-ltd/js-admin-crud/issues/3).
+
 **المصدر:** `npm audit`
 
 ```
@@ -97,6 +99,8 @@ GHSA-82fw-gwwq-j7x9
 ## 2. تحسينات مقترحة (غير أمنية)
 
 ### 2.1 لا يوجد CI (GitHub Actions)
+
+> **الحالة:** أُضيف `.github/workflows/ci.yml`: يشغّل `npm ci` ثم `npm test` ثم `npm audit --audit-level=high` على كل طلب سحب وكل دفع إلى `main`. التتبع: [#4](https://github.com/Maatify-ltd/js-admin-crud/issues/4).
 مفيش `.github/workflows/`. حاليًا الاختبارات (60 اختبار، كلها عدّت ✅) و`npm audit` بيتشغّلوا يدويًا بس. يُنصح بإضافة workflow بسيط:
 ```yaml
 # .github/workflows/ci.yml
