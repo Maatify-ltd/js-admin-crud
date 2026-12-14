@@ -10,6 +10,8 @@
 
 ### 1.1 تجاوز حماية CSV/Excel Formula Injection عبر مسافة بادئة — **مؤكدة** 🔴
 
+> **الحالة:** أُصلحت في `src/table/export.js`؛ صار الفحص على أول محرف غير فراغ، وتبقى الأعداد والسلاسل العددية الخالصة كما هي. وطُبّقت القاعدة نفسها على تصدير `legacy/kernel/data_table.js` باسم `tableNeutralizeFormula`. الاختبارات في `test/export.test.js` و`test/legacy-kernel-export.test.js`. التتبع: [#1](https://github.com/Maatify-ltd/js-admin-crud/issues/1) و`Maatify/athar-platform#1205`.
+
 **الملف:** [src/table/export.js:4-7](../src/table/export.js#L4)
 
 ```js

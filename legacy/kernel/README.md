@@ -33,6 +33,15 @@ The stored-XSS sinks listed in [`../../docs/DESIGN.md`](../../docs/DESIGN.md)
 - Column labels are escaped both in the `<th>` text and in `data-key="…"`. The
   escaped attribute still decodes to the lower-cased label, so `dataset.key`
   and client-side sorting are unaffected.
+- The CSV and Excel exports in `data_table.js` pass every data cell, and the
+  CSV header, through `tableNeutralizeFormula` before quoting or escaping it.
+  CSV quoting alone does not stop a spreadsheet from evaluating `"=1+1"`.
+  Text whose first non-blank character is `=`, `+`, `-` or `@`, or that starts
+  with a tab or carriage return, gets a leading apostrophe. Number values, and
+  strings that are only a decimal literal such as `-12.50`, are left as they
+  are. The rule is the one `neutralizeFormula` applies in
+  `src/table/export.js`; `test/legacy-kernel-export.test.js` drives both export
+  buttons and fails if the two rules drift apart.
 - `select2.js` sets option labels with `textContent`.
 - `admin-ui-components.js` escapes the text and attribute values of its
   builders, and validates `data-*` attribute *names* against an allow-list
