@@ -50,89 +50,100 @@ const RES_MSG = {
  */
 
 // ====== Alerts ======
+/**
+ * showAlert — the legacy kernel's one global alert. This file owns it.
+ *
+ * data_table.js carries the same body as `tableShowAlert` and installs it only
+ * on a page that loads data_table.js without this file. It never replaces this
+ * definition, so loading both files leaves this contract in place whatever the
+ * order. Keep the two bodies identical: test/legacy-kernel-show-alert.test.js
+ * fails when they drift.
+ *
+ *   showAlert(message)                      success
+ *   showAlert(message, duration)            success
+ *   showAlert(type, message[, duration])
+ *
+ * Which form a call is, decided by the number of arguments passed, in order:
+ *   1. none or one          showAlert(message).
+ *   2. three or more        showAlert(type, message, duration), whatever the
+ *                           values: showAlert('notice', 42, 3000) shows "42"
+ *                           as info for 3000 ms.
+ *   3. two, first a type    showAlert(type, message).
+ *   4. two, first not a type, second a number
+ *                           showAlert(message, duration).
+ *   5. two, first not a type, second null or undefined
+ *                           showAlert(message); the second counts as omitted.
+ *   6. any other two        showAlert(type, message) with an unknown type. A
+ *                           string second argument is always the message, never
+ *                           a duration: showAlert('Saved', '3000') shows "3000".
+ *
+ * type      's'|'success', 'w'|'warning', 'd'|'danger'|'error', 'i'|'info',
+ *           matched exactly. An unknown type, or none, shows its message as
+ *           info: the message is never dropped.
+ * message   set with textContent, never parsed as markup; null and undefined
+ *           show as an empty alert, anything else goes through String().
+ * duration  milliseconds before the alert removes itself: a positive finite
+ *           number, otherwise 5000.
+ *
+ * Returns the alert element.
+ */
 function showAlert(type, message, duration) {
-    // Overload: if only 1 arg, treat as message (success)
-    if (arguments.length === 1) {
-        message = type;
-        type = 's';
-    }
-    
-    // Overload: if 2 args (type, message) or (message, duration) -> ambiguous if type is not s/w/d
-    // Assume if type is not s/w/d, it is a message and defaults to s? 
-    // But let's stick to safe assumption: 
-    if (!['s', 'w', 'd'].includes(type) && type !== undefined) {
-        // If type is not a valid code, treat it as message, default to success
-            // If second arg exists, it might be duration? ignoring for now to keep simple
-        message = type;
-        type = 's';
-    }
-
-    const container = document.getElementById('alert-container');
-    if (container) {
-        const styles = {
-            s: "bg-green-100 border-green-400 text-green-700",
-            w: "bg-yellow-100 border-yellow-400 text-yellow-700",
-            d: "bg-red-100 border-red-400 text-red-700"
-        };
-        const titles = {
-            s: "Success",
-            w: "Warning",
-            d: "Error"
-        };
-
-        const alertBox = document.createElement('div');
-        alertBox.className = `border-l-4 p-4 ${styles[type]} rounded shadow-md relative absolute top-10 left-10  z-9999999 w-150`;
-        alertBox.setAttribute('role', 'alert');
-
-        const alertTitle = document.createElement('strong');
-        alertTitle.className = 'font-bold';
-        alertTitle.textContent = `${titles[type]}:`;
-
-        const alertText = document.createElement('span');
-        alertText.className = 'block sm:inline';
-        alertText.textContent = message === null || message === undefined ? '' : String(message);
-
-        alertBox.appendChild(alertTitle);
-        alertBox.appendChild(document.createTextNode(' '));
-        alertBox.appendChild(alertText);
-
-        container.innerHTML = '';
-        container.appendChild(alertBox);
-        container.style.display = 'block';
-
-        setTimeout(() => {
-            container.innerHTML = '';
-            container.style.display = 'none';
-        }, duration || 5000);
-        return;
-    }
-
-    // Fallback to legacy selectors if #alert-container not found
-    const alertTypes = {
-        s: ".alert-success",
-        w: ".alert-warning",
-        d: ".alert-error",
+    const kinds = {
+        s: 'success', success: 'success',
+        w: 'warning', warning: 'warning',
+        d: 'danger', danger: 'danger', error: 'danger',
+        i: 'info', info: 'info',
+    };
+    const colors = {
+        success: 'bg-green-100 dark:bg-green-900/80 border-green-400 dark:border-green-800 text-green-700 dark:text-green-200',
+        danger: 'bg-red-100 dark:bg-red-900/80 border-red-400 dark:border-red-800 text-red-700 dark:text-red-100',
+        warning: 'bg-yellow-100 dark:bg-yellow-900/80 border-yellow-400 dark:border-yellow-800 text-yellow-700 dark:text-yellow-200',
+        info: 'bg-blue-100 dark:bg-blue-900/80 border-blue-400 dark:border-blue-800 text-blue-700 dark:text-blue-200'
     };
 
-    Object.values(alertTypes).forEach((selector) => {
-        const el = document.querySelector(selector);
-        if (el) el.style.display = "none";
-    });
-
-    const alertElement = document.querySelector(alertTypes[type]);
-    if (alertElement) {
-        alertElement.style.display = "flex";
-        const p = alertElement.querySelector("p");
-        if(p) p.textContent = message === null || message === undefined ? '' : String(message);
-        else alertElement.textContent = message;
-
-        setTimeout(() => {
-            alertElement.style.display = "none";
-        }, duration || (type === "d" ? 15000 : 5000));
-    } else {
-            // Final fallback
-            alert(message);
+    // Which form a call is: rules 1-6 of the showAlert docblock in callback_handler.js.
+    const argc = arguments.length;
+    let kind = typeof type === 'string' && Object.prototype.hasOwnProperty.call(kinds, type) ? kinds[type] : null;
+    if (argc < 2 || (argc === 2 && kind === null && (message === null || message === undefined))) {
+        // 1 and 5: showAlert(message)
+        message = type;
+        duration = undefined;
+        kind = 'success';
+    } else if (argc === 2 && kind === null && typeof message === 'number') {
+        // 4: showAlert(message, duration)
+        duration = message;
+        message = type;
+        kind = 'success';
+    } else if (kind === null) {
+        // 2 and 6: showAlert(type, message[, duration]) with an unknown type keeps the message.
+        kind = 'info';
     }
+    const delay = typeof duration === 'number' && Number.isFinite(duration) && duration > 0 ? duration : 5000;
+
+    const el = document.createElement('div');
+    el.className = `fixed top-6 left-10 min-w-[300px] z-[99999] ${colors[kind]} border px-4 py-3 rounded-lg shadow-lg max-w-md`;
+    el.setAttribute('role', kind === 'danger' ? 'alert' : 'status');
+
+    const alertRow = document.createElement('div');
+    alertRow.className = 'flex items-center justify-between';
+
+    const alertText = document.createElement('span');
+    alertText.textContent = message === null || message === undefined ? '' : String(message);
+
+    const closeButton = document.createElement('button');
+    closeButton.type = 'button';
+    closeButton.className = 'ml-4 text-lg';
+    closeButton.setAttribute('aria-label', 'Close');
+    closeButton.textContent = '\u00d7';
+    closeButton.addEventListener('click', () => el.remove());
+
+    alertRow.appendChild(alertText);
+    alertRow.appendChild(closeButton);
+    el.appendChild(alertRow);
+
+    (document.body || document.documentElement).appendChild(el);
+    setTimeout(() => el.remove(), delay);
+    return el;
 }
 
 function createCallbackHandler(baseURL = "/api") {

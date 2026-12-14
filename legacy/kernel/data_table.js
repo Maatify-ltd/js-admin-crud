@@ -86,7 +86,7 @@ async function createTable(apiUrl, params, headersArg, rowsArg, withSelection = 
     if (rowsArg) rows = rowsArg;
 
     if (!headers?.length || !rows?.length) {
-        showAlert('danger', 'Table configuration error');
+        window.showAlert('danger', 'Table configuration error');
         return null;
     }
 
@@ -138,7 +138,7 @@ async function createTable(apiUrl, params, headersArg, rowsArg, withSelection = 
     } catch (error) {
         console.error("❌ TABLE ERROR:", error);
         hideLoadingIndicator();
-        showAlert('danger', error.message || 'Failed to load');
+        window.showAlert('danger', error.message || 'Failed to load');
 
         const container = document.querySelector("#table-container");
         if (container) {
@@ -186,17 +186,47 @@ function showLoadingIndicator() {
 
 function hideLoadingIndicator() {}
 
-function showAlert(type, message) {
-    const typeMap = { d: 'danger', s: 'success', w: 'warning', i: 'info' };
-    const t = typeMap[type] || type;
+/**
+ * Fallback copy of the kernel's global showAlert, which callback_handler.js owns
+ * and documents. The body must stay identical to it:
+ * test/legacy-kernel-show-alert.test.js fails when the two drift.
+ */
+function tableShowAlert(type, message, duration) {
+    const kinds = {
+        s: 'success', success: 'success',
+        w: 'warning', warning: 'warning',
+        d: 'danger', danger: 'danger', error: 'danger',
+        i: 'info', info: 'info',
+    };
     const colors = {
         success: 'bg-green-100 dark:bg-green-900/80 border-green-400 dark:border-green-800 text-green-700 dark:text-green-200',
         danger: 'bg-red-100 dark:bg-red-900/80 border-red-400 dark:border-red-800 text-red-700 dark:text-red-100',
         warning: 'bg-yellow-100 dark:bg-yellow-900/80 border-yellow-400 dark:border-yellow-800 text-yellow-700 dark:text-yellow-200',
         info: 'bg-blue-100 dark:bg-blue-900/80 border-blue-400 dark:border-blue-800 text-blue-700 dark:text-blue-200'
     };
+
+    // Which form a call is: rules 1-6 of the showAlert docblock in callback_handler.js.
+    const argc = arguments.length;
+    let kind = typeof type === 'string' && Object.prototype.hasOwnProperty.call(kinds, type) ? kinds[type] : null;
+    if (argc < 2 || (argc === 2 && kind === null && (message === null || message === undefined))) {
+        // 1 and 5: showAlert(message)
+        message = type;
+        duration = undefined;
+        kind = 'success';
+    } else if (argc === 2 && kind === null && typeof message === 'number') {
+        // 4: showAlert(message, duration)
+        duration = message;
+        message = type;
+        kind = 'success';
+    } else if (kind === null) {
+        // 2 and 6: showAlert(type, message[, duration]) with an unknown type keeps the message.
+        kind = 'info';
+    }
+    const delay = typeof duration === 'number' && Number.isFinite(duration) && duration > 0 ? duration : 5000;
+
     const el = document.createElement('div');
-    el.className = `fixed top-6  left-10 min-w-[300px] z-[99999] ${colors[t]} border px-4 py-3 rounded-lg shadow-lg max-w-md `;
+    el.className = `fixed top-6 left-10 min-w-[300px] z-[99999] ${colors[kind]} border px-4 py-3 rounded-lg shadow-lg max-w-md`;
+    el.setAttribute('role', kind === 'danger' ? 'alert' : 'status');
 
     const alertRow = document.createElement('div');
     alertRow.className = 'flex items-center justify-between';
@@ -207,6 +237,7 @@ function showAlert(type, message) {
     const closeButton = document.createElement('button');
     closeButton.type = 'button';
     closeButton.className = 'ml-4 text-lg';
+    closeButton.setAttribute('aria-label', 'Close');
     closeButton.textContent = '\u00d7';
     closeButton.addEventListener('click', () => el.remove());
 
@@ -214,8 +245,17 @@ function showAlert(type, message) {
     alertRow.appendChild(closeButton);
     el.appendChild(alertRow);
 
-    document.body.appendChild(el);
-    setTimeout(() => el.remove(), 5000);
+    (document.body || document.documentElement).appendChild(el);
+    setTimeout(() => el.remove(), delay);
+    return el;
+}
+
+// Only a page that loads this file without callback_handler.js gets this copy.
+// An existing showAlert is never replaced: this file used to declare a second
+// global showAlert, which swapped the owner's contract for a narrower one as
+// soon as the table loaded.
+if (typeof window.showAlert !== 'function') {
+    window.showAlert = tableShowAlert;
 }
 
 async function refreshTable() {
@@ -577,7 +617,7 @@ function TableComponent(data, columns, rowNames, paginationData, actions = "", w
     function exportPDF() {
         const w = window.open("", "_blank");
         if (!w) {
-            showAlert('warning', 'Allow pop-ups for this site to print the table');
+            window.showAlert('warning', 'Allow pop-ups for this site to print the table');
             return;
         }
 
