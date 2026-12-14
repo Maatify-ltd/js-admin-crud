@@ -71,6 +71,72 @@ value it interpolates, including the numbers it reads out of an API response.
 Reach for `text` in anything new. `total` is coerced with `Number()` either way,
 because it feeds the pagination arithmetic.
 
+## The global `showAlert` — one owner
+
+`callback_handler.js` owns the global `showAlert`. `data_table.js` carries the
+same body under the name `tableShowAlert` and installs it as `window.showAlert`
+only when the page has none — a page that loads the table without
+`callback_handler.js`. It never replaces an existing definition.
+
+Both files used to declare `function showAlert` at the top level. A page that
+loads both (Athar loads `callback_handler.js` first) silently got
+`data_table.js`'s copy: two arguments, a fixed 5000 ms, no one-argument form.
+And on a page that loads only `callback_handler.js`, `showAlert('danger', msg)`
+showed the word "danger" as a success and dropped the message, because that copy
+knew only `s`/`w`/`d`.
+
+The contract, whichever of the two files a page loads:
+
+| Call | Result |
+| --- | --- |
+| `showAlert(message)` | success |
+| `showAlert(message, duration)` | success |
+| `showAlert(type, message[, duration])` | `type` below |
+
+Which form a call is depends on how many arguments it passes, checked in
+this order:
+
+| # | Arguments passed | Form | Example |
+| --- | --- | --- | --- |
+| 1 | none or one | `(message)` | `showAlert('danger')` shows "danger" as a success |
+| 2 | three or more | `(type, message, duration)`, whatever the values | `showAlert('notice', 42, 3000)` shows "42" as info for 3000 ms |
+| 3 | two, the first a type | `(type, message)` | `showAlert('d', undefined)` is an empty danger alert |
+| 4 | two, the first not a type, the second a number | `(message, duration)` | `showAlert('Saved', 3000)` |
+| 5 | two, the first not a type, the second `null` or `undefined` | `(message)`: the second counts as omitted | `showAlert('Saved', undefined)` |
+| 6 | any other two | `(type, message)` with an unknown type | `showAlert('Saved', '3000')` shows "3000": a string second argument is always the message, never a duration |
+
+- **type:** `s`/`success`, `w`/`warning`, `d`/`danger`/`error`, `i`/`info`.
+  Any other type, or none, shows its message as info: a message is never
+  dropped. Matching is exact and case-sensitive.
+- **duration:** a positive finite number of milliseconds; anything else
+  (omitted, `0`, negative, `NaN`, a string) means 5000. There is no
+  stay-open mode; `ApiHandler.showAlert(..., 0)` keeps its own.
+- **message:** set with `textContent`, never parsed as markup. `null` and
+  `undefined` show as an empty alert; anything else goes through `String()`.
+- **look:** the toast `data_table.js` always drew, and the one `src/ui/alerts.js`
+  draws: fixed top-left, a close button wired with `addEventListener`, one
+  colour per type including dark mode, `role="alert"` for danger and
+  `role="status"` otherwise. Each call appends its own toast to `<body>`.
+- **returns** the alert element.
+
+What changed for a caller, deliberately:
+
+- `callback_handler.js` no longer writes into `#alert-container` or the legacy
+  `.alert-success` / `.alert-warning` / `.alert-error` elements, and no longer
+  falls back to `window.alert()`. The 15000 ms default for danger alerts
+  belonged to that legacy-element path only; the `#alert-container` path, like
+  the table, used 5000 ms for every type.
+- `showAlert(message, duration)` now honours the duration; it was ignored.
+- With an unknown first argument, the old `callback_handler.js` showed that
+  argument as a success and dropped everything after it. Now rules 2 and 6
+  keep the message: only rules 4 and 5 read the first argument as the message.
+- `error` is an alias of `danger`, as in `src/ui/alerts.js`.
+
+`data_table.js` raises its own alerts through `window.showAlert`, so they follow
+whatever the page has. [`../../test/legacy-kernel-show-alert.test.js`](../../test/legacy-kernel-show-alert.test.js)
+runs the contract under every load order and fails if `tableShowAlert` stops
+being byte-identical to the owner.
+
 ## Guard
 
 [`../../test/legacy-kernel-xss.test.js`](../../test/legacy-kernel-xss.test.js)

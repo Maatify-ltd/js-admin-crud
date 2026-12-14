@@ -27,8 +27,8 @@ const warnings = [];
 
 /**
  * Load kernel scripts into a fresh window. The legacy files are global-scope
- * scripts, not modules, so each group gets its own window: `data_table.js` and
- * `callback_handler.js` both declare a global `showAlert`.
+ * scripts, not modules, so each group gets its own window and none of them
+ * sees another group's globals.
  */
 function loadKernel(files, { body = '' } = {}) {
   const virtualConsole = new VirtualConsole();
@@ -286,7 +286,7 @@ describe('data_table.js alerts and error surface', () => {
 });
 
 // ---------------------------------------------------------------------------
-// api_handler.js / callback_handler.js — the other two showAlert copies
+// api_handler.js / callback_handler.js — ApiHandler.showAlert and the global owner
 // ---------------------------------------------------------------------------
 
 describe('api_handler.js alerts', () => {
@@ -302,28 +302,16 @@ describe('api_handler.js alerts', () => {
 });
 
 describe('callback_handler.js alerts', () => {
-  it('renders the container alert as text', () => {
-    const window = loadKernel(['callback_handler.js'], {
-      body: '<div id="alert-container"></div>',
-    });
+  it('renders the global alert as text and wires the close button without onclick', () => {
+    // callback_handler.js owns the global showAlert; the contract itself is
+    // covered in legacy-kernel-show-alert.test.js.
+    const window = loadKernel(['callback_handler.js']);
     window.showAlert('d', SCRIPT_PAYLOAD);
 
-    const container = window.document.querySelector('#alert-container');
-    expect(container.querySelector('img')).toBeNull();
-    expect(container.querySelector('span').textContent).toBe(SCRIPT_PAYLOAD);
-    expect(container.querySelector('strong').textContent).toBe('Error:');
-  });
-
-  it('writes into an existing alert paragraph as text', () => {
-    // No #alert-container, so showAlert falls back to the legacy .alert-* markup.
-    const window = loadKernel(['callback_handler.js'], {
-      body: '<div class="alert-error"><p></p></div>',
-    });
-    window.showAlert('d', SCRIPT_PAYLOAD);
-
-    const paragraph = window.document.querySelector('.alert-error p');
-    expect(paragraph.querySelector('img')).toBeNull();
-    expect(paragraph.textContent).toBe(SCRIPT_PAYLOAD);
+    const alert = window.document.body.lastElementChild;
+    expect(alert.querySelector('img')).toBeNull();
+    expect(alert.querySelector('span').textContent).toBe(SCRIPT_PAYLOAD);
+    expect(alert.querySelector('button').hasAttribute('onclick')).toBe(false);
   });
 });
 
