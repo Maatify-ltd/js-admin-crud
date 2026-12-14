@@ -37,6 +37,22 @@ function tableSafeUrl(value) {
 }
 
 /**
+ * Keep spreadsheet formulas out of the CSV and Excel exports (OWASP CSV
+ * Injection). CSV quoting does not stop a spreadsheet from evaluating "=1+1",
+ * so text whose first non-blank character is = + - or @, or that starts with a
+ * tab or carriage return, gets a leading apostrophe and is shown as text.
+ * Blanks are skipped because spreadsheet applications may trim them before
+ * deciding. A string that is only a decimal literal ("-12.50") is a number,
+ * not a formula, and is left as it is. Mirrors neutralizeFormula() in
+ * src/table/export.js. Prefixed name, same reason as tableEscapeHtml below.
+ */
+function tableNeutralizeFormula(value) {
+    const text = String(value ?? '');
+    if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(text)) return text;
+    return /^[\t\r]|^\s*[=+\-@]/.test(text) ? `'${text}` : text;
+}
+
+/**
  * Escape a value before interpolating it into generated markup.
  * Prefixed name: this file runs in the global scope and pages declare their own escapeHtml.
  */
@@ -532,11 +548,14 @@ function TableComponent(data, columns, rowNames, paginationData, actions = "", w
 
     // Export functions
     function exportCSV() {
-        const rows = [columns.join(","), ...tableContent.map(r => rowNames.map(k => {
-            let v = r[k];
-            if (typeof v === "string") v = `"${v.replace(/"/g, '""')}"`;
-            return v ?? "";
-        }).join(","))];
+        // Numbers stay bare; everything else is a quoted field, quotes doubled,
+        // formulas neutralized. Mirrors csvCell() in src/table/export.js.
+        const csvCell = v => {
+            if (v === null || v === undefined) return "";
+            if (typeof v === "number" && Number.isFinite(v)) return String(v);
+            return `"${tableNeutralizeFormula(v).replace(/"/g, '""')}"`;
+        };
+        const rows = [columns.map(csvCell).join(","), ...tableContent.map(r => rowNames.map(k => csvCell(r[k])).join(","))];
         const blob = new Blob([rows.join("\n")], {type: "text/csv"});
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);
@@ -546,7 +565,7 @@ function TableComponent(data, columns, rowNames, paginationData, actions = "", w
     }
 
     function exportExcel() {
-        const html = `<table><tr>${columns.map(c => `<th>${tableEscapeHtml(c)}</th>`).join("")}</tr>${tableContent.map(r => `<tr>${rowNames.map(k => `<td>${tableEscapeHtml(r[k] ?? "")}</td>`).join("")}</tr>`).join("")}</table>`;
+        const html = `<table><tr>${columns.map(c => `<th>${tableEscapeHtml(c)}</th>`).join("")}</tr>${tableContent.map(r => `<tr>${rowNames.map(k => `<td>${tableEscapeHtml(tableNeutralizeFormula(r[k]))}</td>`).join("")}</tr>`).join("")}</table>`;
         const blob = new Blob([html], {type: "application/vnd.ms-excel"});
         const a = document.createElement("a");
         a.href = URL.createObjectURL(blob);

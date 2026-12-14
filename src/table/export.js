@@ -1,9 +1,17 @@
 import { escapeHtml } from '../core/dom.js';
 
-/** Prefix cells that spreadsheets would execute as formulas (OWASP CSV injection). */
+/**
+ * Prefix cells that spreadsheets would execute as formulas (OWASP CSV injection):
+ * text whose first non-blank character is = + - or @, or that starts with a tab
+ * or carriage return. Blanks are skipped because spreadsheet applications may
+ * trim them before deciding. A string that is only a decimal literal ("-12.50")
+ * is a number, not a formula, and is left as it is. legacy/kernel/data_table.js
+ * carries the same rule as tableNeutralizeFormula().
+ */
 export function neutralizeFormula(value) {
   const s = String(value);
-  return /^[=+\-@\t\r]/.test(s) ? `'${s}` : s;
+  if (/^[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][+-]?\d+)?$/.test(s)) return s;
+  return /^[\t\r]|^\s*[=+\-@]/.test(s) ? `'${s}` : s;
 }
 
 function csvCell(value) {
